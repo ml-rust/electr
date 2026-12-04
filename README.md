@@ -41,7 +41,7 @@ Power network modeling, AC power flow and IEC 60909 fault analysis on <a href="h
 `electr` is a pure-Rust power systems and electrical design library for building network analysis, protection, and building-services tools without C or Fortran solver dependencies.
 
 - Models buses, lines, cables, transformers, generators, loads, and shunts with clean conversions between real-world units and per-unit values.
-- Runs steady-state AC power flow (Newton-Raphson and Fast-Decoupled) and IEC 60909 short-circuit checks across CPU, CUDA, or WebGPU via [numr](https://github.com/ml-rust/numr).
+- Runs steady-state AC power flow (Polar Newton-Raphson) and IEC 60909 short-circuit checks across CPU, CUDA, or WebGPU via [numr](https://github.com/ml-rust/numr).
 - Checks cable sizing and voltage drop using JSON cable and ambient derating tables, coordinates inverse-time overcurrent relays, and exports single-line diagrams to SVG.
 
 Not supported yet:
@@ -55,7 +55,7 @@ Not supported yet:
 | Crate | What it does |
 | --- | --- |
 | [`electr-core`](crates/electr-core) | Power network model (buses, cables, transformers, generators, loads, shunts), per-unit math, and JSON cable tables |
-| [`electr-flow`](crates/electr-flow) | Bus admittance matrix assembly and Newton-Raphson / Fast-Decoupled AC power flow on `numr` |
+| [`electr-flow`](crates/electr-flow) | Bus admittance matrix assembly and Polar Newton-Raphson AC power flow on `numr` |
 | [`electr-fault`](crates/electr-fault) | IEC 60909 balanced and unbalanced short-circuit analysis using positive, negative, and zero sequence networks on `numr` |
 | [`electr-protect`](crates/electr-protect) | Cable sizing and voltage-drop checks, IEC 60255 overcurrent relay curves and coordination, and SVG single-line diagrams |
 
@@ -74,19 +74,47 @@ Requires Rust 1.95 or newer.
 Build a two-bus network, run an AC power flow solve, and inspect the receiving bus voltage:
 
 ```rust
-use electr::core::{Bus, BusKind, Line, Load, Network};
-use electr::flow::{CpuRuntime, PowerFlowConfig, solve_power_flow};
+use electr::core::{Branch, BranchId, BranchKind, Bus, BusId, BusKind, Load, LoadId, PowerNetwork};
+use electr::flow::{PowerFlowOptions, solve_newton_raphson};
+use numr::dtype::DType;
+use numr::runtime::cpu::{CpuDevice, CpuRuntime};
+use numr::runtime::Runtime;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let mut net = Network::new(100.0e6);
-    let slack = net.add_bus(Bus::new("Grid", 11_000.0, BusKind::Slack));
-    let load_bus = net.add_bus(Bus::new("Substation", 11_000.0, BusKind::Pq));
+    let mut net = PowerNetwork::new("2-Bus", 100.0, 50.0);
+    net.add_bus(Bus::new(BusId(1), "Grid", BusKind::Slack, 110.0))?;
+    net.add_bus(Bus::new(BusId(2), "Substation", BusKind::Pq, 110.0))?;
+    net.add_branch(Branch {
+        id: BranchId(1),
+        from: BusId(1),
+        to: BusId(2),
+        kind: BranchKind::Line {
+            r_pu: 0.02,
+            x_pu: 0.08,
+            b_shunt_pu: 0.0,
+            r0_pu: 0.06,
+            x0_pu: 0.24,
+            b0_shunt_pu: 0.0,
+        },
+        rating_mva: 100.0,
+        in_service: true,
+    })?;
+    net.add_load(Load {
+        id: LoadId(1),
+        bus: BusId(2),
+        p_mw: 50.0,
+        q_mvar: 20.0,
+        diversity_factor: 1.0,
+    })?;
 
-    net.add_line(Line::from_ohms(slack, load_bus, 0.25, 0.35, 0.0)?)?;
-    net.add_load(Load::constant_power(load_bus, 2.0e6, 0.8e6))?;
-
-    let result = solve_power_flow::<CpuRuntime>(&net, &PowerFlowConfig::default())?;
-    println!("bus 1 voltage: {:.4} pu", result.bus_voltage_pu(load_bus)?);
+    let client = CpuRuntime::default_client(&CpuDevice::new());
+    let res = solve_newton_raphson::<CpuRuntime>(
+        &client,
+        &net,
+        DType::F64,
+        &PowerFlowOptions::default(),
+    )?;
+    println!("bus 2 voltage: {:.4} pu", res.buses[1].v_mag_pu);
     Ok(())
 }
 ```
