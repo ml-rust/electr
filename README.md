@@ -1,0 +1,104 @@
+<div align="center">
+
+# electr
+
+<h3>A pure-Rust electrical engineering library. Fast, accurate, and GPU-ready.</h3>
+
+<p>
+Power network modeling, AC power flow and IEC 60909 fault analysis on <a href="https://github.com/ml-rust/numr">numr</a>, plus cable sizing, protection coordination, and single-line diagram SVG export.
+</p>
+
+<p>
+  <a href="#crates"><strong>Crates</strong></a>
+  ·
+  <a href="#backends"><strong>Backends</strong></a>
+  ·
+  <a href="#quick-start"><strong>Example</strong></a>
+  ·
+  <a href="#building-from-source"><strong>Build</strong></a>
+</p>
+
+<p>
+  <a href="https://discord.gg/jBhFk9kHPg">
+    <img src="https://img.shields.io/discord/1453357769720594543?label=Discord&logo=discord&logoColor=white&color=5865F2" alt="Join the Discord">
+  </a>
+</p>
+
+<p>
+  <a href="https://github.com/ml-rust/electr/actions/workflows/ci.yml">
+    <img src="https://img.shields.io/github/actions/workflow/status/ml-rust/electr/ci.yml?branch=main&label=ci" alt="CI status">
+  </a>
+  <a href="LICENSE">
+    <img src="https://img.shields.io/github/license/ml-rust/electr" alt="License">
+  </a>
+  <a href="https://github.com/ml-rust/electr/stargazers">
+    <img src="https://img.shields.io/github/stars/ml-rust/electr?style=social" alt="GitHub stars">
+  </a>
+</p>
+
+</div>
+
+`electr` is a pure-Rust power systems and electrical design library for building network analysis, protection, and building-services tools without C or Fortran solver dependencies.
+
+- Models buses, lines, cables, transformers, generators, loads, and shunts with clean conversions between real-world units and per-unit values.
+- Runs steady-state AC power flow (Newton-Raphson and Fast-Decoupled) and IEC 60909 short-circuit checks across CPU, CUDA, or WebGPU via [numr](https://github.com/ml-rust/numr).
+- Checks cable sizing and voltage drop using JSON cable and ambient derating tables, coordinates inverse-time overcurrent relays, and exports single-line diagrams to SVG.
+
+Not supported yet:
+
+- Time-domain electromagnetic transient simulation.
+- Harmonic power flow and arc-flash incident energy modeling.
+- Unbalanced three-phase distribution load flow (three-phase, single-line-to-ground, line-to-line, and double-line-to-ground faults are handled through sequence networks).
+
+## Crates
+
+| Crate | What it does |
+| --- | --- |
+| [`electr-core`](crates/electr-core) | Power network model (buses, cables, transformers, generators, loads, shunts), per-unit math, and JSON cable tables |
+| [`electr-flow`](crates/electr-flow) | Bus admittance matrix assembly and Newton-Raphson / Fast-Decoupled AC power flow on `numr` |
+| [`electr-fault`](crates/electr-fault) | IEC 60909 balanced and unbalanced short-circuit analysis using positive, negative, and zero sequence networks on `numr` |
+| [`electr-protect`](crates/electr-protect) | Cable sizing and voltage-drop checks, IEC 60255 overcurrent relay curves and coordination, and SVG single-line diagrams |
+
+## Backends
+
+| Runtime | Feature | Precision | Notes |
+| --- | --- | --- | --- |
+| `CpuRuntime` | Default (`rayon`) or `--no-default-features` | `F64`, `F32` | Default backend; `F64` recommended for power flow conditioning |
+| `CudaRuntime` | `cuda` | `F64`, `F32` | NVIDIA GPUs via `numr/cuda` |
+| `WgpuRuntime` | `wgpu` | `F32` | Vulkan, Metal, and DirectX 12 via `numr/wgpu` |
+
+## Quick Start
+
+Requires Rust 1.95 or newer.
+
+Build a two-bus network, run an AC power flow solve, and inspect the receiving bus voltage:
+
+```rust
+use electr::core::{Bus, BusKind, Line, Load, Network};
+use electr::flow::{CpuRuntime, PowerFlowConfig, solve_power_flow};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let mut net = Network::new(100.0e6);
+    let slack = net.add_bus(Bus::new("Grid", 11_000.0, BusKind::Slack));
+    let load_bus = net.add_bus(Bus::new("Substation", 11_000.0, BusKind::Pq));
+
+    net.add_line(Line::from_ohms(slack, load_bus, 0.25, 0.35, 0.0)?)?;
+    net.add_load(Load::constant_power(load_bus, 2.0e6, 0.8e6))?;
+
+    let result = solve_power_flow::<CpuRuntime>(&net, &PowerFlowConfig::default())?;
+    println!("bus 1 voltage: {:.4} pu", result.bus_voltage_pu(load_bus)?);
+    Ok(())
+}
+```
+
+## Building from Source
+
+```bash
+git clone https://github.com/ml-rust/electr.git
+cd electr
+cargo nextest run --workspace
+```
+
+## License
+
+Apache License 2.0. See [LICENSE](LICENSE).

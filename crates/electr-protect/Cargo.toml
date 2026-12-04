@@ -1,0 +1,20 @@
+[package]
+name = "electr-protect"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "Cable sizing and voltage-drop checks, IEC 60255 inverse-time overcurrent relay curves and grading coordination, and deterministic Single-Line Diagram SVG export"
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+electr-core = { workspace = true }
+electr-flow = { workspace = true, default-features = false }
+electr-fault = { workspace = true, default-features = false }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+
+[lints]
+workspace = true

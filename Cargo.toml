@@ -1,0 +1,73 @@
+[workspace]
+members = ["crates/*"]
+default-members = [".", "crates/*"]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+license = "Apache-2.0"
+repository = "https://github.com/ml-rust/electr"
+publish = true
+
+[workspace.dependencies]
+numr = { version = "1.0", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2.0"
+electr-core = { path = "crates/electr-core", version = "=0.1.0" }
+electr-flow = { path = "crates/electr-flow", version = "=0.1.0" }
+electr-fault = { path = "crates/electr-fault", version = "=0.1.0" }
+electr-protect = { path = "crates/electr-protect", version = "=0.1.0" }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+unreachable = "deny"
+
+[package]
+name = "electr"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "Pure-Rust electrical engineering library: power network modeling, AC power flow and IEC 60909 fault analysis on numr, cable sizing, protection coordination, and SLD SVG export"
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords = ["electrical", "power-flow", "short-circuit", "iec60909", "protection"]
+categories = ["science", "mathematics", "simulation"]
+publish.workspace = true
+exclude = [".agents/", ".claude/", "resource/", ".github/", "crates/"]
+
+[dependencies]
+electr-core = { workspace = true }
+electr-flow = { workspace = true, default-features = false }
+electr-fault = { workspace = true, default-features = false }
+electr-protect = { workspace = true }
+
+[features]
+default = ["rayon"]
+rayon = ["electr-flow/rayon", "electr-fault/rayon"]
+cuda = ["electr-flow/cuda", "electr-fault/cuda"]
+wgpu = ["electr-flow/wgpu", "electr-fault/wgpu"]
+
+[lints]
+workspace = true
+
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
