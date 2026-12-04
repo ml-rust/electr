@@ -11,7 +11,6 @@ publish.workspace = true
 [dependencies]
 electr-core = { workspace = true }
 electr-flow = { workspace = true, default-features = false }
-electr-fault = { workspace = true, default-features = false }
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }

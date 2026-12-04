@@ -263,7 +263,6 @@ name = "electr-protect"
 version = "0.1.0"
 dependencies = [
  "electr-core",
- "electr-fault",
  "electr-flow",
  "serde",
  "serde_json",
