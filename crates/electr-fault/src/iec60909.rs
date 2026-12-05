@@ -86,6 +86,98 @@ pub struct FaultResult {
     pub post_fault_voltages_pu: Vec<(BusId, [Complex64; 3])>,
 }
 
+impl FaultResult {
+    /// Returns the IEC 60909 peak factor `kappa` computed from `self.r_over_x`.
+    #[must_use]
+    pub fn kappa(&self) -> f64 {
+        iec60909_kappa(self.r_over_x)
+    }
+
+    /// Computes the IEC 60909-0 thermal equivalent short-circuit current
+    /// `I_th = I''_k * sqrt(m + n)` in kA for fault duration `duration_s` at `freq_hz`.
+    ///
+    /// Pass `ac_factor_n = 1.0` for far-from-generator faults (`I''_k = I_k`).
+    pub fn thermal_equivalent_current_ka(
+        &self,
+        freq_hz: f64,
+        duration_s: f64,
+        ac_factor_n: f64,
+    ) -> Result<f64, FaultError> {
+        iec60909_thermal_current_ka(
+            self.i_k_double_prime_ka,
+            self.kappa(),
+            freq_hz,
+            duration_s,
+            ac_factor_n,
+        )
+    }
+}
+
+/// Computes the IEC 60909-0 peak current factor `kappa = 1.02 + 0.98 * exp(-3 * R/X)`.
+#[must_use]
+pub fn iec60909_kappa(r_over_x: f64) -> f64 {
+    1.02 + 0.98 * (-3.0 * r_over_x.max(0.0)).exp()
+}
+
+/// Computes the IEC 60909-0 DC component thermal factor `m` for peak factor `kappa`,
+/// system frequency `freq_hz`, and fault duration `duration_s`.
+///
+/// Implements IEC 60909-0 Equation (100):
+/// `m = (exp(4 * f * T_k * ln(kappa - 1)) - 1) / (2 * f * T_k * ln(kappa - 1))`.
+pub fn iec60909_dc_thermal_factor(
+    kappa: f64,
+    freq_hz: f64,
+    duration_s: f64,
+) -> Result<f64, FaultError> {
+    if !kappa.is_finite() || !(1.0..=2.0).contains(&kappa) {
+        return Err(FaultError::InvalidFaultInput(format!(
+            "IEC 60909 kappa must be finite and in [1.0, 2.0], got {kappa}"
+        )));
+    }
+    if !freq_hz.is_finite() || freq_hz <= 0.0 {
+        return Err(FaultError::InvalidFaultInput(format!(
+            "freq_hz must be finite and positive, got {freq_hz}"
+        )));
+    }
+    if !duration_s.is_finite() || duration_s <= 0.0 {
+        return Err(FaultError::InvalidFaultInput(format!(
+            "duration_s must be finite and positive, got {duration_s}"
+        )));
+    }
+    if kappa <= 1.0 + 1e-12 {
+        return Ok(0.0);
+    }
+    if (2.0 - kappa).abs() <= 1e-12 {
+        return Ok(2.0);
+    }
+    let ln_km1 = (kappa - 1.0).ln();
+    let denom = 2.0 * freq_hz * duration_s * ln_km1;
+    Ok(((2.0 * denom).exp() - 1.0) / denom)
+}
+
+/// Computes the IEC 60909-0 thermal equivalent short-circuit current
+/// `I_th = I''_k * sqrt(m + n)` in kA.
+pub fn iec60909_thermal_current_ka(
+    i_k_double_prime_ka: f64,
+    kappa: f64,
+    freq_hz: f64,
+    duration_s: f64,
+    ac_factor_n: f64,
+) -> Result<f64, FaultError> {
+    if !i_k_double_prime_ka.is_finite() || i_k_double_prime_ka < 0.0 {
+        return Err(FaultError::InvalidFaultInput(format!(
+            "i_k_double_prime_ka must be finite and non-negative, got {i_k_double_prime_ka}"
+        )));
+    }
+    if !ac_factor_n.is_finite() || ac_factor_n < 0.0 {
+        return Err(FaultError::InvalidFaultInput(format!(
+            "ac_factor_n must be finite and non-negative, got {ac_factor_n}"
+        )));
+    }
+    let m = iec60909_dc_thermal_factor(kappa, freq_hz, duration_s)?;
+    Ok(i_k_double_prime_ka * (m + ac_factor_n).sqrt())
+}
+
 /// Resolves the IEC 60909 Table 1 equivalent voltage factor `c` for nominal line voltage `base_kv`.
 pub fn iec60909_voltage_factor(base_kv: f64, mode: VoltageFactorMode) -> Result<f64, FaultError> {
     if !base_kv.is_finite() || base_kv <= 0.0 {
@@ -348,7 +440,7 @@ fn compute_peak_current(i_k_double_prime_ka: f64, z_eq: Option<Complex64>) -> (f
     } else {
         0.0
     };
-    let kappa = 1.02 + 0.98 * (-3.0 * r_over_x).exp();
+    let kappa = iec60909_kappa(r_over_x);
     let i_p_ka = kappa * 2.0_f64.sqrt() * i_k_double_prime_ka;
     (r_over_x, i_p_ka)
 }

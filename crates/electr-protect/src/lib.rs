@@ -15,4 +15,7 @@ pub use relay::{
     CoordinationPair, CoordinationPoint, CoordinationReport, RelayCurve, RelayPack, RelaySetting,
     check_coordination, solve_upstream_tms, trip_time_s,
 };
-pub use sld::{SldOptions, generate_sld_svg, generate_sld_svg_with_flow};
+pub use sld::{
+    SldDiagramSpec, SldEdge, SldNode, SldNodeKind, SldOptions, export_sld_svg, generate_sld_svg,
+    generate_sld_svg_with_flow,
+};
