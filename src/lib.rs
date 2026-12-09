@@ -5,6 +5,6 @@ pub use electr_fault as fault;
 pub use electr_flow as flow;
 pub use electr_protect as protect;
 pub use electr_protect::{
-    SldDiagramSpec, SldEdge, SldNode, SldNodeKind, SldOptions, export_sld_svg, generate_sld_svg,
-    generate_sld_svg_with_flow,
+    PanelCircuitLoad, PanelPhase, PhaseBalance, SldDiagramSpec, SldEdge, SldNode, SldNodeKind,
+    SldOptions, balance_panel_phases, export_sld_svg, generate_sld_svg, generate_sld_svg_with_flow,
 };
