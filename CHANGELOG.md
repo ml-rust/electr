@@ -7,6 +7,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- `panels`: Summarize per-phase demand, current, and imbalance for an existing phase assignment without re-running LPT balancing. Call `electr::summarize_panel_phases` with your circuits, phase assignments, and line-to-line voltage.
+
 ## [0.2.1] - 2026-12-10
 
 ### Added

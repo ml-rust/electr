@@ -77,12 +77,11 @@ pub fn balance_panel_phases(
     line_to_line_v: f64,
 ) -> Result<PhaseBalance, ProtectError> {
     check_positive(line_to_line_v, "line_to_line_v")?;
-    let demands = validated_demands(circuits)?;
-
     let mut totals_va = [0.0_f64; 3];
     let mut assignments = vec![PanelPhase::ThreePhase; circuits.len()];
     let mut single_phase: Vec<(usize, f64, &str)> = Vec::new();
-    for (idx, (circuit, &demand_va)) in circuits.iter().zip(&demands).enumerate() {
+    for (idx, circuit) in circuits.iter().enumerate() {
+        let demand_va = validated_demand(circuit)?;
         if circuit.three_phase {
             let third = demand_va / 3.0;
             for total in &mut totals_va {
@@ -117,6 +116,80 @@ pub fn balance_panel_phases(
         }
     }
 
+    Ok(build_phase_balance(assignments, totals_va, line_to_line_v))
+}
+
+/// Summarizes per-phase demand, current, and imbalance for an existing phase assignment
+/// without re-running LPT balancing.
+///
+/// Each three-phase circuit adds `D / 3` to every phase, where `D = load_va * demand_factor`,
+/// and each single-phase circuit adds `D` to its assigned phase. `V_LN = line_to_line_v / sqrt(3)`
+/// and phase current `I = VA / V_LN`.
+///
+/// An empty slice pair is valid and returns zero VA, zero current, 0 % imbalance, and no
+/// assignments.
+///
+/// # Errors
+///
+/// Returns [`ProtectError::InvalidInput`] when `line_to_line_v` (V) is non-finite or not
+/// positive, when `circuits.len() != assignments.len()`, when any `load_va` is non-finite or
+/// negative, when any `demand_factor` is non-finite or outside `[0, 1]`, when a three-phase
+/// circuit is not assigned to [`PanelPhase::ThreePhase`], or when a single-phase circuit is
+/// assigned to [`PanelPhase::ThreePhase`].
+pub fn summarize_panel_phases(
+    circuits: &[PanelCircuitLoad],
+    assignments: &[PanelPhase],
+    line_to_line_v: f64,
+) -> Result<PhaseBalance, ProtectError> {
+    check_positive(line_to_line_v, "line_to_line_v")?;
+    if circuits.len() != assignments.len() {
+        return Err(ProtectError::InvalidInput(format!(
+            "circuits length ({}) must match assignments length ({})",
+            circuits.len(),
+            assignments.len()
+        )));
+    }
+    let mut totals_va = [0.0_f64; 3];
+    for (circuit, &phase) in circuits.iter().zip(assignments) {
+        let demand_va = validated_demand(circuit)?;
+        match (circuit.three_phase, phase) {
+            (true, PanelPhase::ThreePhase) => {
+                let third = demand_va / 3.0;
+                for total in &mut totals_va {
+                    *total += third;
+                }
+            }
+            (false, PanelPhase::L1) => totals_va[0] += demand_va,
+            (false, PanelPhase::L2) => totals_va[1] += demand_va,
+            (false, PanelPhase::L3) => totals_va[2] += demand_va,
+            (true, _) => {
+                return Err(ProtectError::InvalidInput(format!(
+                    "three-phase circuit '{}' must be assigned to PanelPhase::ThreePhase, got {:?}",
+                    circuit.id, phase
+                )));
+            }
+            (false, PanelPhase::ThreePhase) => {
+                return Err(ProtectError::InvalidInput(format!(
+                    "single-phase circuit '{}' cannot be assigned to PanelPhase::ThreePhase",
+                    circuit.id
+                )));
+            }
+        }
+    }
+
+    Ok(build_phase_balance(
+        assignments.to_vec(),
+        totals_va,
+        line_to_line_v,
+    ))
+}
+
+/// Computes per-phase currents and imbalance from phase VA totals.
+fn build_phase_balance(
+    assignments: Vec<PanelPhase>,
+    totals_va: [f64; 3],
+    line_to_line_v: f64,
+) -> PhaseBalance {
     let v_ln = line_to_line_v / 3.0_f64.sqrt();
     let phase_current_a = totals_va.map(|va| va / v_ln);
     let max_a = phase_current_a.iter().copied().fold(f64::MIN, f64::max);
@@ -127,39 +200,34 @@ pub fn balance_panel_phases(
         0.0
     };
 
-    Ok(PhaseBalance {
+    PhaseBalance {
         assignments,
         phase_va: totals_va,
         phase_current_a,
         imbalance_pct,
-    })
+    }
 }
 
-/// Validates every circuit and returns its demand in volt-amperes (`VA`), in input order.
-fn validated_demands(circuits: &[PanelCircuitLoad]) -> Result<Vec<f64>, ProtectError> {
-    circuits
-        .iter()
-        .map(|c| {
-            if !c.load_va.is_finite() || c.load_va < 0.0 {
-                return Err(ProtectError::InvalidInput(format!(
-                    "circuit '{}' load_va must be finite and non-negative, got {}",
-                    c.id, c.load_va
-                )));
-            }
-            if !c.demand_factor.is_finite() || !(0.0..=1.0).contains(&c.demand_factor) {
-                return Err(ProtectError::InvalidInput(format!(
-                    "circuit '{}' demand_factor must be in [0, 1], got {}",
-                    c.id, c.demand_factor
-                )));
-            }
-            Ok(c.load_va * c.demand_factor)
-        })
-        .collect()
+/// Validates a single circuit and returns its demand in volt-amperes (`VA`).
+fn validated_demand(circuit: &PanelCircuitLoad) -> Result<f64, ProtectError> {
+    if !circuit.load_va.is_finite() || circuit.load_va < 0.0 {
+        return Err(ProtectError::InvalidInput(format!(
+            "circuit '{}' load_va must be finite and non-negative, got {}",
+            circuit.id, circuit.load_va
+        )));
+    }
+    if !circuit.demand_factor.is_finite() || !(0.0..=1.0).contains(&circuit.demand_factor) {
+        return Err(ProtectError::InvalidInput(format!(
+            "circuit '{}' demand_factor must be in [0, 1], got {}",
+            circuit.id, circuit.demand_factor
+        )));
+    }
+    Ok(circuit.load_va * circuit.demand_factor)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{PanelCircuitLoad, PanelPhase, balance_panel_phases};
+    use super::{PanelCircuitLoad, PanelPhase, balance_panel_phases, summarize_panel_phases};
     use crate::error::ProtectError;
 
     const TOL: f64 = 1e-9;
@@ -315,5 +383,129 @@ mod tests {
         )?;
         assert!(close(r.phase_va[0], 100.0));
         Ok(())
+    }
+
+    #[test]
+    fn summarize_unbalanced_schedule_totals_currents_and_imbalance() -> Result<(), ProtectError> {
+        // Three-phase 9000 VA * 0.5 = 4500 VA (1500 VA per phase).
+        // Single-phase: 2000 VA on L1, 1000 VA * 0.8 = 800 VA on L1, 500 VA on L2, none on L3.
+        // Totals: L1 = 4300 VA, L2 = 2000 VA, L3 = 1500 VA.
+        let circuits = [
+            circuit("P3", 9000.0, 0.5, true),
+            circuit("S1", 2000.0, 1.0, false),
+            circuit("S2", 1000.0, 0.8, false),
+            circuit("S3", 500.0, 1.0, false),
+        ];
+        let assignments = [
+            PanelPhase::ThreePhase,
+            PanelPhase::L1,
+            PanelPhase::L1,
+            PanelPhase::L2,
+        ];
+        let r = summarize_panel_phases(&circuits, &assignments, 400.0)?;
+        assert_eq!(r.assignments, assignments);
+        assert!(close(r.phase_va[0], 4300.0));
+        assert!(close(r.phase_va[1], 2000.0));
+        assert!(close(r.phase_va[2], 1500.0));
+        let v_ln = 400.0 / 3.0_f64.sqrt();
+        assert!(close(r.phase_current_a[0], 4300.0 / v_ln));
+        assert!(close(r.phase_current_a[1], 2000.0 / v_ln));
+        assert!(close(r.phase_current_a[2], 1500.0 / v_ln));
+        assert!(close(r.imbalance_pct, (4300.0 - 1500.0) / 4300.0 * 100.0));
+        Ok(())
+    }
+
+    #[test]
+    fn summarize_agrees_with_balance_panel_phases() -> Result<(), ProtectError> {
+        let circuits = [
+            circuit("S2100", 2100.0, 1.0, false),
+            circuit("P3", 15300.0, 1.0, true),
+            circuit("S3230", 3230.0, 1.0, false),
+            circuit("S2200", 2200.0, 1.0, false),
+            circuit("S3060", 3060.0, 1.0, false),
+            circuit("S2400", 2400.0, 1.0, false),
+            circuit("S2890", 2890.0, 1.0, false),
+        ];
+        let balanced = balance_panel_phases(&circuits, 415.0)?;
+        let summarized = summarize_panel_phases(&circuits, &balanced.assignments, 415.0)?;
+        assert_eq!(summarized.assignments, balanced.assignments);
+        for i in 0..3 {
+            assert!(close(summarized.phase_va[i], balanced.phase_va[i]));
+            assert!(close(
+                summarized.phase_current_a[i],
+                balanced.phase_current_a[i]
+            ));
+        }
+        assert!(close(summarized.imbalance_pct, balanced.imbalance_pct));
+        Ok(())
+    }
+
+    #[test]
+    fn summarize_unloaded_panel_returns_zero_imbalance() -> Result<(), ProtectError> {
+        let empty = summarize_panel_phases(&[], &[], 400.0)?;
+        assert!(empty.assignments.is_empty());
+        assert_eq!(empty.phase_va, [0.0; 3]);
+        assert_eq!(empty.phase_current_a, [0.0; 3]);
+        assert_eq!(empty.imbalance_pct, 0.0);
+
+        let zero_demand = summarize_panel_phases(
+            &[
+                circuit("z1", 1000.0, 0.0, false),
+                circuit("z3", 3000.0, 0.0, true),
+            ],
+            &[PanelPhase::L2, PanelPhase::ThreePhase],
+            400.0,
+        )?;
+        assert_eq!(zero_demand.phase_va, [0.0; 3]);
+        assert_eq!(zero_demand.phase_current_a, [0.0; 3]);
+        assert_eq!(zero_demand.imbalance_pct, 0.0);
+        Ok(())
+    }
+
+    #[test]
+    fn summarize_rejects_invalid_inputs() {
+        let single = circuit("s", 1000.0, 1.0, false);
+        let three = circuit("t", 3000.0, 1.0, true);
+
+        // Mismatched lengths.
+        assert!(matches!(
+            summarize_panel_phases(std::slice::from_ref(&single), &[], 400.0),
+            Err(ProtectError::InvalidInput(_))
+        ));
+        assert!(matches!(
+            summarize_panel_phases(
+                std::slice::from_ref(&single),
+                &[PanelPhase::L1, PanelPhase::L2],
+                400.0
+            ),
+            Err(ProtectError::InvalidInput(_))
+        ));
+
+        // Three-phase circuit assigned to L1.
+        assert!(matches!(
+            summarize_panel_phases(std::slice::from_ref(&three), &[PanelPhase::L1], 400.0),
+            Err(ProtectError::InvalidInput(_))
+        ));
+
+        // Single-phase circuit assigned to ThreePhase.
+        assert!(matches!(
+            summarize_panel_phases(
+                std::slice::from_ref(&single),
+                &[PanelPhase::ThreePhase],
+                400.0
+            ),
+            Err(ProtectError::InvalidInput(_))
+        ));
+
+        // Non-positive or non-finite voltage.
+        for volts in [f64::NAN, f64::INFINITY, 0.0, -400.0] {
+            assert!(
+                matches!(
+                    summarize_panel_phases(std::slice::from_ref(&single), &[PanelPhase::L1], volts),
+                    Err(ProtectError::InvalidInput(_))
+                ),
+                "V {volts}"
+            );
+        }
     }
 }

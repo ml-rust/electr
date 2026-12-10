@@ -13,7 +13,9 @@ pub use cable::{
     InstallationMethod, InsulationKind, evaluate_cable, size_cable, thermal_k_factor,
 };
 pub use error::ProtectError;
-pub use panel::{PanelCircuitLoad, PanelPhase, PhaseBalance, balance_panel_phases};
+pub use panel::{
+    PanelCircuitLoad, PanelPhase, PhaseBalance, balance_panel_phases, summarize_panel_phases,
+};
 pub use relay::{
     CoordinationPair, CoordinationPoint, CoordinationReport, RelayCurve, RelayPack, RelaySetting,
     check_coordination, solve_upstream_tms, trip_time_s,
