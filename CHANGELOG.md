@@ -7,6 +7,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-10
+
 ### Added
 
 - `panels`: Panels get three-phase load balancing with per-phase demand, current, and imbalance results. Call `electr::balance_panel_phases` with your circuit loads and the line-to-line voltage.
