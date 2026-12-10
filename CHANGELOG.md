@@ -7,6 +7,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-10
+
 ### Added
 
 - `panels`: Summarize per-phase demand, current, and imbalance for an existing phase assignment without re-running LPT balancing. Call `electr::summarize_panel_phases` with your circuits, phase assignments, and line-to-line voltage.
@@ -31,5 +33,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - `workspace`: initial pure-Rust electrical engineering library (`electr-core`, `electr-flow`, `electr-fault`, `electr-protect`) with power network modeling, Newton-Raphson AC power flow on `numr`, IEC 60909 sequence short-circuit analysis, cable sizing, relay coordination, and SLD SVG export.
 
-[Unreleased]: https://github.com/ml-rust/electr/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/ml-rust/electr/compare/v0.2.2...HEAD
+[0.2.2]: https://github.com/ml-rust/electr/compare/v0.2.1...v0.2.2
+[0.2.1]: https://github.com/ml-rust/electr/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/ml-rust/electr/releases/tag/v0.2.0

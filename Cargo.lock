@@ -222,7 +222,7 @@ checksum = "0e9c71c2167ca323c882b99918929403426e2373ea17242ff5653e0d5e1058be"
 
 [[package]]
 name = "electr"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "electr-core",
  "electr-fault",
@@ -232,7 +232,7 @@ dependencies = [
 
 [[package]]
 name = "electr-core"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "serde",
  "serde_json",
@@ -241,7 +241,7 @@ dependencies = [
 
 [[package]]
 name = "electr-fault"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "electr-core",
  "electr-flow",
@@ -251,7 +251,7 @@ dependencies = [
 
 [[package]]
 name = "electr-flow"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "electr-core",
  "numr",
@@ -260,7 +260,7 @@ dependencies = [
 
 [[package]]
 name = "electr-protect"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "electr-core",
  "electr-flow",
